@@ -1,6 +1,12 @@
 import { useCallback } from 'react'
 import { usePolling } from './usePolling'
-import type { BeadIssue, GitCommit, BranchesResponse } from '@/lib/types'
+import type {
+  AgentLogSessionDetail,
+  AgentLogsResponse,
+  BeadIssue,
+  BranchesResponse,
+  GitCommit,
+} from '@/lib/types'
 
 const API_BASE = ''  // Same origin
 
@@ -41,4 +47,36 @@ export function useBranches() {
 export function useProject() {
   const fetchFn = useCallback(() => fetchJson<{ name: string }>('/api/project'), [])
   return usePolling(fetchFn, 60000)  // Project name rarely changes
+}
+
+export function useAgentLogs() {
+  const fetchFn = useCallback(
+    (options?: { force?: boolean }) => fetchJson<AgentLogsResponse>(`/api/agent-logs${options?.force ? '?refresh=1' : ''}`),
+    [],
+  )
+  return usePolling(fetchFn, 15000)
+}
+
+interface AgentLogSelection {
+  source: string
+  workspaceId: string
+  sessionId: string
+}
+
+export function useAgentLogSession(selection: AgentLogSelection | null) {
+  const fetchFn = useCallback(
+    (options?: { force?: boolean }) => {
+      if (!selection) return Promise.resolve(null as AgentLogSessionDetail | null)
+      const params = new URLSearchParams({
+        source: selection.source,
+        workspace: selection.workspaceId,
+        session: selection.sessionId,
+      })
+      if (options?.force) params.set('refresh', '1')
+      return fetchJson<AgentLogSessionDetail>(`/api/agent-logs/session?${params.toString()}`)
+    },
+    [selection],
+  )
+
+  return usePolling(fetchFn, 15000)
 }

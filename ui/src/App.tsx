@@ -4,10 +4,11 @@ import { GitLog } from '@/components/GitLog'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { IssueDetailPanel } from '@/components/IssueDetailPanel'
 import { DependencyGraph } from '@/components/DependencyGraph'
+import { AgentLogsView } from '@/components/AgentLogsView'
 import { FilterBar, applyFilters } from '@/components/FilterBar'
 import type { Filters } from '@/components/FilterBar'
 import { useIssues, useReady, useBlocked, useProject } from '@/hooks/useBeadsApi'
-import { PanelRightOpen, Network } from 'lucide-react'
+import { PanelRightOpen } from 'lucide-react'
 
 export interface CardSourceRect {
   top: number
@@ -17,6 +18,7 @@ export interface CardSourceRect {
 }
 
 const COLLAPSED_WIDTH_PX = 40
+type ViewMode = 'board' | 'graph' | 'agent-logs'
 
 function App() {
   const { data: issues, loading: issuesLoading, lastUpdated, error: issuesError } = useIssues()
@@ -29,7 +31,7 @@ function App() {
   const apiError = !loading && issuesError ? issuesError : null
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null)
   const [cardSourceRect, setCardSourceRect] = useState<CardSourceRect | null>(null)
-  const [showDag, setShowDag] = useState(false)
+  const [viewMode, setViewMode] = useState<ViewMode>('board')
   const [filters, setFilters] = useState<Filters>({ priority: 'all', type: 'all', assignee: 'all' })
 
   const filteredIssues = applyFilters(issues || [], filters)
@@ -148,17 +150,26 @@ function App() {
           {loading && (
             <span className="text-xs text-muted-foreground animate-pulse">refreshing...</span>
           )}
-          <button
-            onClick={() => setShowDag(prev => !prev)}
-            className={`rounded-md p-2 transition-colors ${
-              showDag
-                ? 'bg-primary/15 text-primary hover:bg-primary/25'
-                : 'hover:bg-muted text-muted-foreground hover:text-foreground'
-            }`}
-            title={showDag ? 'Show kanban board' : 'Show dependency graph'}
-          >
-            <Network className="h-4 w-4" />
-          </button>
+          <div className="flex items-center rounded-lg border border-border bg-card p-1">
+            {([
+              { id: 'board', label: 'Board' },
+              { id: 'graph', label: 'Dependency Graph' },
+              { id: 'agent-logs', label: 'Agent Logs' },
+            ] as const).map(mode => (
+              <button
+                key={mode.id}
+                onClick={() => setViewMode(mode.id)}
+                aria-pressed={viewMode === mode.id}
+                className={`rounded-md px-3 py-1.5 text-sm transition-colors ${
+                  viewMode === mode.id
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+                }`}
+              >
+                {mode.label}
+              </button>
+            ))}
+          </div>
           <ThemeToggle />
         </div>
       </header>
@@ -171,12 +182,12 @@ function App() {
       )}
 
       {/* Filter bar */}
-      {!showDag && (
+      {viewMode === 'board' && (
         <FilterBar filters={filters} onFiltersChange={setFilters} issues={issues || []} />
       )}
 
       {/* Main content */}
-      {showDag ? (
+      {viewMode === 'graph' ? (
         <main className="flex-1 min-h-0">
           <DependencyGraph
             issues={issues || []}
@@ -186,6 +197,8 @@ function App() {
             }}
           />
         </main>
+      ) : viewMode === 'agent-logs' ? (
+        <AgentLogsView />
       ) : (
         <main ref={mainRef} className="flex flex-1 min-h-0">
           {/* Kanban */}
@@ -209,6 +222,8 @@ function App() {
           {/* Draggable splitter */}
           <div
             className="w-1 cursor-col-resize hover:bg-border active:bg-primary/50 shrink-0 transition-colors"
+            role="separator"
+            aria-orientation="vertical"
             onMouseDown={handleMouseDown}
           />
 
