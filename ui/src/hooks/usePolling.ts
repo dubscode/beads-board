@@ -1,7 +1,11 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 
+interface PollOptions {
+  force?: boolean
+}
+
 export function usePolling<T>(
-  fetchFn: () => Promise<T>,
+  fetchFn: (options?: PollOptions) => Promise<T>,
   intervalMs: number = 5000
 ) {
   const [data, setData] = useState<T | null>(null)
@@ -10,9 +14,9 @@ export function usePolling<T>(
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
-  const fetch = useCallback(async () => {
+  const fetch = useCallback(async (options?: PollOptions) => {
     try {
-      const result = await fetchFn()
+      const result = await fetchFn(options)
       setData(result)
       setError(null)
       setLastUpdated(new Date())
@@ -24,12 +28,16 @@ export function usePolling<T>(
   }, [fetchFn])
 
   useEffect(() => {
-    fetch()
-    intervalRef.current = setInterval(fetch, intervalMs)
+    fetch({ force: false })
+    intervalRef.current = setInterval(() => {
+      fetch({ force: false })
+    }, intervalMs)
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current)
     }
   }, [fetch, intervalMs])
 
-  return { data, error, loading, lastUpdated }
+  const refresh = useCallback(() => fetch({ force: true }), [fetch])
+
+  return { data, error, loading, lastUpdated, refresh }
 }

@@ -121,6 +121,114 @@ Returns all local branches and the current branch.
 
 ---
 
+### GET /api/agent-logs
+
+Discovers supported local AI agent logs, normalizes them, and returns grouped summaries by provider and project/workspace.
+
+**Query Parameters:**
+- `refresh` (optional) — Set to `1` to bypass the server's 10 second in-memory cache and rescan disk immediately.
+
+**Response:** `AgentLogsResponse`
+
+```json
+{
+  "providers": [
+    {
+      "id": "codex",
+      "label": "Codex",
+      "available": true,
+      "status": "ready",
+      "warnings": [],
+      "workspaceCount": 1,
+      "sessionCount": 2,
+      "scannedAt": "2026-03-10T12:00:00.000Z",
+      "workspaces": [
+        {
+          "id": "beads-board",
+          "name": "beads-board",
+          "path": "/Users/wise/dev/beads-board",
+          "sessionCount": 2,
+          "latestActivityAt": "2026-03-10T12:00:00.000Z",
+          "truncated": false,
+          "sessions": [
+            {
+              "id": "session-123",
+              "title": "Investigate build failure",
+              "preview": "Investigate flaky build failures",
+              "startedAt": "2026-03-10T11:00:00.000Z",
+              "updatedAt": "2026-03-10T12:00:00.000Z",
+              "entryCount": 14,
+              "path": "/Users/wise/.codex/sessions/2026/03/10/session-123.jsonl",
+              "hasDetail": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+**Notes:**
+- V1 supports `codex`, `claude-code`, `vscode`, and `gemini`.
+- Responses are grouped as `provider -> workspace -> sessions`.
+- Session lists are capped to the newest 25 sessions per workspace.
+- Malformed files are skipped and surfaced as provider warnings instead of failing the whole response.
+
+---
+
+### GET /api/agent-logs/session
+
+Returns the normalized detail for a single session selected from `/api/agent-logs`.
+
+**Query Parameters:**
+- `source` — Provider ID: `codex`, `claude-code`, `vscode`, or `gemini`
+- `workspace` — Workspace ID returned by `/api/agent-logs`
+- `session` — Session ID returned by `/api/agent-logs`
+- `refresh` (optional) — Set to `1` to bypass cache and rescan before loading detail
+
+**Response:** `AgentLogSessionDetail`
+
+```json
+{
+  "source": "codex",
+  "workspaceId": "beads-board",
+  "sessionId": "session-123",
+  "title": "Investigate build failure",
+  "preview": "Investigate flaky build failures",
+  "startedAt": "2026-03-10T11:00:00.000Z",
+  "updatedAt": "2026-03-10T12:00:00.000Z",
+  "entryCount": 14,
+  "path": "/Users/wise/.codex/sessions/2026/03/10/session-123.jsonl",
+  "hasDetail": true,
+  "entries": [
+    {
+      "id": "entry-1",
+      "ts": "2026-03-10T11:01:00.000Z",
+      "role": "user",
+      "kind": "message",
+      "text": "Investigate flaky build failures",
+      "metadata": {}
+    },
+    {
+      "id": "entry-2",
+      "ts": "2026-03-10T11:02:00.000Z",
+      "role": "assistant",
+      "kind": "message",
+      "text": "I found a race in the asset pipeline.",
+      "metadata": {}
+    }
+  ]
+}
+```
+
+**Errors:**
+- `400` — Missing `source`, `workspace`, or `session`
+- `404` — Session no longer exists or no matching detail file was found
+- `500` — Unexpected server error
+
+---
+
 ## Error Responses
 
 All errors return JSON:
@@ -162,5 +270,60 @@ interface GitCommit {
 interface BranchesResponse {
   branches: string[]
   current: string
+}
+
+type AgentLogSourceId = 'codex' | 'claude-code' | 'vscode' | 'gemini'
+
+interface AgentLogEntry {
+  id: string
+  ts?: string
+  role: string
+  kind: string
+  text: string
+  metadata?: Record<string, unknown>
+}
+
+interface AgentLogSessionSummary {
+  id: string
+  title: string
+  preview?: string
+  startedAt?: string
+  updatedAt?: string
+  entryCount: number
+  path: string
+  hasDetail: boolean
+}
+
+interface AgentLogWorkspaceSummary {
+  id: string
+  name: string
+  path?: string
+  sessionCount: number
+  latestActivityAt?: string
+  truncated: boolean
+  sessions: AgentLogSessionSummary[]
+}
+
+interface AgentLogProviderSummary {
+  id: AgentLogSourceId
+  label: string
+  available: boolean
+  status: 'ready' | 'unavailable' | 'error'
+  warnings: string[]
+  workspaceCount: number
+  sessionCount: number
+  scannedAt: string
+  workspaces: AgentLogWorkspaceSummary[]
+}
+
+interface AgentLogsResponse {
+  providers: AgentLogProviderSummary[]
+}
+
+interface AgentLogSessionDetail extends AgentLogSessionSummary {
+  source: AgentLogSourceId
+  workspaceId: string
+  sessionId: string
+  entries: AgentLogEntry[]
 }
 ```
